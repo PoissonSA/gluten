@@ -160,4 +160,19 @@ TEST(PayloadTest, copiedBuffersArePadded) {
   expectPadded(buffers);
 }
 
+TEST(PayloadTest, resizeWithPaddingGrowsGeometricallyAndClearsOnlyPadding) {
+  auto buffer = allocatePaddedBuffer(512, arrow::default_memory_pool()).ValueOrDie();
+  const int64_t initialCapacity = buffer->capacity();
+  ASSERT_TRUE(resizeWithPadding(*buffer, initialCapacity).ok());
+  ASSERT_GE(buffer->capacity(), initialCapacity * 2);
+  expectZeroPadding(*buffer);
+
+  // A small append should leave the byte immediately after the SIMD padding untouched.
+  const int64_t nextSize = initialCapacity + 1;
+  std::memset(buffer->mutable_data() + nextSize, 0xab, kSimdPadding + 1);
+  ASSERT_TRUE(resizeWithPadding(*buffer, nextSize).ok());
+  expectZeroPadding(*buffer);
+  EXPECT_EQ(buffer->data()[nextSize + kSimdPadding], 0xab);
+}
+
 } // namespace gluten
